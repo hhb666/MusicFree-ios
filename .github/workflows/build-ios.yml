@@ -1,0 +1,124 @@
+name: Build iOS
+run-name: 构建 iOS（unsigned Release）· ${{ github.ref_name }}
+
+on:
+  push:
+    branches: [feat/v1.0-ios]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    if: github.event_name == 'push' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Verify submodules and show runner environment
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcode-select -p
+          ls -d /Applications/Xcode*.app || true
+          ruby --version
+          pod --version || true
+          test -f cpp/taglib-engine/third_party/taglib/CMakeLists.txt
+          test -f cpp/taglib-engine/third_party/taglib/3rdparty/utfcpp/source/utf8.h
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install JS dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Set Node binary for Xcode
+        shell: bash
+        run: |
+          printf 'export NODE_BINARY=%q\n' "$(command -v node)" > ios/.xcode.env.local
+          cat ios/.xcode.env.local
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: Show Bundler CocoaPods version
+        run: bundle exec pod --version
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        env:
+          LANG: en_US.UTF-8
+        run: bundle exec pod install --ansi
+
+      - name: Build unsigned iOS Release app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ios/build
+          xcodebuild \
+            -workspace ios/MusicFree.xcworkspace \
+            -scheme MusicFree \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build 2>&1 | tee ios/build/xcodebuild.log
+
+      - name: Verify app and package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="ios/build/Build/Products/Release-iphoneos/MusicFree.app"
+          test -d "$app"
+          test -s "$app/main.jsbundle"
+          for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do
+            printf '%s: ' "$key"
+            /usr/libexec/PlistBuddy -c "Print :$key" "$app/Info.plist"
+          done
+
+          version=$(node -p "require('./package.json').version")
+          ipa="MusicFree-v${version}-ios-unsigned.ipa"
+          mkdir -p dist/ios/Payload
+          ditto "$app" dist/ios/Payload/MusicFree.app
+          (
+            cd dist/ios
+            zip -qry "$ipa" Payload
+            rm -r Payload
+            shasum -a 256 "$ipa" > SHA256SUMS.txt
+          )
+          ls -lh dist/ios
+          cat dist/ios/SHA256SUMS.txt
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: musicfree-ios-unsigned
+          path: dist/ios/*
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload Xcode build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: musicfree-ios-xcodebuild-log
+          path: ios/build/xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
