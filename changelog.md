@@ -10,12 +10,16 @@
 
 - 支持通过 `musicfree://install` 链接或用 MusicFree 打开 `.js` 文件安装插件，安装前会先确认。
 - 从单曲「更多」菜单选择「添加到歌单」时，已包含该歌曲的歌单会打勾并置灰，点按会提示「歌曲已在歌单中」。
+- iOS 支持在「文件」App 中管理下载和备份，并从其他应用打开文件。应用内部数据与共享目录隔离。
+- iOS 支持原生歌曲下载，可暂停并继续下载。
+- iOS 支持扫描「文件」App 中的 MusicFree 文件夹，建立本地音乐库。
 
 ### 变更
 
 - 输入版本号后，可一键整理更新日志、更新项目版本号，并构建和发布新版本。
 - Issue 连续 60 天无活动时会被标记为 stale，再过 14 天仍无活动则自动关闭。
 - JS 打包从 React Native CLI 改为 Expo CLI，Android 和 iOS 构建均使用 `expo export:embed`。本地调试先运行 `npm start`（`expo start`），再另开终端运行 `npm run android` 或 `npm run ios`。
+- 新增 GitHub Actions 的 `Build iOS` 工作流，生成未签名的 Release IPA。iOS Bundle ID 改为 `com.hhb666.musicfree`，ATS 允许使用 HTTP 音源。
 
 ### 修复
 

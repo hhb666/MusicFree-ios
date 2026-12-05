@@ -135,6 +135,22 @@ npm start          # 开发服务器（expo），保持运行
 npm run android    # 另开一个终端
 ```
 
+### iOS
+
+`feat/v1.0-ios` 分支在上游 v1.0.0 的基础上支持 iOS 16.4+，包含原生播放引擎、TagLib、与应用内部数据隔离的「文件」App 下载和备份目录，以及 `NativeDownloadEngine` 和 `NativeMediaScanner`。
+
+在装有 Xcode、Ruby Bundler 和 Node.js 22（≥ 22.22.1）的 Mac 上，从仓库根目录运行：
+
+```bash
+git submodule update --init --recursive
+npm ci
+(cd ios && bundle install && bundle exec pod install)
+npm start          # 保持开发服务器运行
+npm run ios        # 在另一个终端从仓库根目录运行
+```
+
+GitHub Actions 的 [Build iOS](./.github/workflows/build-ios.yml) 工作流提供未签名的 Release 安装包 `MusicFree-v<version>-ios-unsigned.ipa`，可用 AltStore、SideStore 或 Sideloadly 签名并侧载。
+
 提交前的检查：`npx tsc --noEmit`、`npm run lint`、`npm run depcruise`、`npx jest`。
 
 ## 支持这个项目

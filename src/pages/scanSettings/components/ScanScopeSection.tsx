@@ -1,4 +1,4 @@
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -25,14 +25,23 @@ export function ScanScopeSection({
 }) {
     const t = useT();
     const isCustom = draft.mode === 'custom';
+    const allLabel = t(
+        Platform.OS === 'ios'
+            ? 'scanSettings.scope.allIos'
+            : 'scanSettings.scope.all',
+    );
     return (
         <Section title={t('scanSettings.scope.section')}>
             <ListItem
                 selected={draft.mode === 'all'}
-                title={<Text>{t('scanSettings.scope.all')}</Text>}
+                title={<Text>{allLabel}</Text>}
                 subtitle={
                     <Text size="sm" color="textSecondary">
-                        {t('scanSettings.scope.allHint')}
+                        {t(
+                            Platform.OS === 'ios'
+                                ? 'scanSettings.scope.allHintIos'
+                                : 'scanSettings.scope.allHint',
+                        )}
                     </Text>
                 }
                 trailing={
@@ -42,7 +51,7 @@ export function ScanScopeSection({
                 }
                 trailingInline
                 onPress={() => onSetMode('all')}
-                accessibilityLabel={t('scanSettings.scope.all')}
+                accessibilityLabel={allLabel}
             />
             <ListItem
                 selected={isCustom}

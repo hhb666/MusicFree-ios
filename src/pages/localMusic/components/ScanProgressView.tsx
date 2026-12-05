@@ -1,6 +1,6 @@
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, usePreventRemove } from '@react-navigation/native';
 import { useCallback, useEffect, useRef } from 'react';
-import { BackHandler, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
@@ -46,6 +46,7 @@ export function ScanProgressView() {
                 cancelHandleRef.current = null;
             });
     }, [t]);
+    usePreventRemove(Platform.OS === 'ios', confirmCancel);
     useFocusEffect(
         useCallback(() => {
             const sub = BackHandler.addEventListener(

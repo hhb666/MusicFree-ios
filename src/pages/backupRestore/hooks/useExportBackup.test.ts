@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { showToast } from '@/components/overlay';
 import { backup, type BackupExportResult } from '@/core/backup';
 import { atomStore } from '@/utils/atomStore';
@@ -57,6 +59,25 @@ async function exportToDownloads(
 beforeEach(() => {
     jest.clearAllMocks();
     endBackupOp('exporting');
+});
+
+afterEach(() => {
+    jest.restoreAllMocks();
+});
+
+it.each([
+    ['ios', 'backupRestore.export.savedToFiles'],
+    ['android', 'backupRestore.export.savedToDownloads'],
+] as const)('%s 导出到本机时提示对应位置', async (os, message) => {
+    jest.replaceProperty(Platform, 'OS', os);
+    mockExport.mockResolvedValue({
+        ...exportResult(false),
+        exceedsInteropGuarantee: false,
+    });
+
+    await exportToDownloads(useExportBackup());
+
+    expect(showToast).toHaveBeenCalledWith(message, { type: 'success' });
 });
 
 it('超过读取上限：弹窗用 overReadLimit 文案', async () => {

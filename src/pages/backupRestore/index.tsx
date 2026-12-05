@@ -1,6 +1,6 @@
 import { useNavigation, usePreventRemove } from '@react-navigation/native';
 import { useAtomValue } from 'jotai';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppBar } from '@/components/layout/AppBar';
 import { PaperPane } from '@/components/layout/PaperPane';
@@ -183,7 +183,11 @@ export default function BackupRestoreScreen() {
                             }
                             subtitle={
                                 <Text size="sm" color="textSecondary">
-                                    {t('backupRestore.export.destinations')}
+                                    {t(
+                                        Platform.OS === 'ios'
+                                            ? 'backupRestore.export.destinationsIos'
+                                            : 'backupRestore.export.destinations',
+                                    )}
                                 </Text>
                             }
                             onPress={() => {

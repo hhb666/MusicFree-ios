@@ -1,13 +1,19 @@
 /**
- * 存储根的展示名：内置存储用我们自己的固定文案（各 ROM 的系统描述五花八门、还常带机型名）；
+ * iOS 主目录展示「文件」App 中的 MusicFree，Android 内置存储用固定文案；
  * SD 卡等外部卷优先用系统给的卷名（已本地化，如「SD 卡」），拿不到才兜底文案
  */
+import { Platform } from 'react-native';
+
 import type { t } from '@/i18n';
 import type { DirEntry } from '@/infra/fileBrowser';
 
 export function storageRootLabel(entry: DirEntry, translate: typeof t): string {
     if (entry.volume?.isPrimary) {
-        return translate('scanSettings.picker.internalStorage');
+        return translate(
+            Platform.OS === 'ios'
+                ? 'scanSettings.picker.musicFreeDocuments'
+                : 'scanSettings.picker.internalStorage',
+        );
     }
     if (entry.name) {
         return entry.name;

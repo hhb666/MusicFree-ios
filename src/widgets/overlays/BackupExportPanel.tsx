@@ -3,7 +3,7 @@
  * 内容选择收进子面板：绝大多数人就是「全都要」，五个勾选框摆在首屏会跟主动作抢注意力
  */
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { definePanel } from '@/components/overlay';
 import { Button } from '@/components/ui/Button';
@@ -142,7 +142,11 @@ function BackupExportPanelView({
                 {t('backupExportPanel.title')}
             </Text>
             <PanelRow
-                label={t('backupExportPanel.toDownloads')}
+                label={t(
+                    Platform.OS === 'ios'
+                        ? 'backupExportPanel.toFiles'
+                        : 'backupExportPanel.toDownloads',
+                )}
                 onPress={() => close({ destination: 'downloads', selection })}
             />
             <PanelRow

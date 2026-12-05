@@ -96,7 +96,9 @@ export function useExportBackup(): (decision: BackupExportDecision) => void {
                     showToast(
                         t(
                             destination === 'downloads'
-                                ? 'backupRestore.export.savedToDownloads'
+                                ? Platform.OS === 'ios'
+                                    ? 'backupRestore.export.savedToFiles'
+                                    : 'backupRestore.export.savedToDownloads'
                                 : 'backupRestore.export.savedToWebdav',
                         ),
                         { type: 'success' },

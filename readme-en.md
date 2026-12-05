@@ -129,6 +129,22 @@ npm start          # dev server (expo), keep it running
 npm run android    # in another terminal
 ```
 
+### iOS
+
+The `feat/v1.0-ios` branch extends upstream v1.0.0 with support for iOS 16.4 and later. It includes a native audio engine, TagLib, Files app access to downloads and backups while keeping internal data private, and the `NativeDownloadEngine` and `NativeMediaScanner` modules.
+
+On a Mac with Xcode, Ruby Bundler, and Node.js 22 (≥ 22.22.1), run these commands from the repository root.
+
+```bash
+git submodule update --init --recursive
+npm ci
+(cd ios && bundle install && bundle exec pod install)
+npm start          # keep the development server running
+npm run ios        # from the repository root in another terminal
+```
+
+The GitHub Actions [Build iOS](./.github/workflows/build-ios.yml) workflow provides an unsigned Release IPA, `MusicFree-v<version>-ios-unsigned.ipa`, which you can sign and sideload using AltStore, SideStore, or Sideloadly.
+
 Checks: `npx tsc --noEmit`, `npm run lint`, `npm run depcruise`, `npx jest`.
 
 ## Support the project
