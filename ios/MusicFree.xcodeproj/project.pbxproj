@@ -24,6 +24,10 @@
 		C82454F1345AF6AD3B45BC64 /* NativeTimer.mm in Sources */ = {isa = PBXBuildFile; fileRef = FD92073369433005EB5EB81A /* NativeTimer.mm */; };
 		CE7D949901EF94FFF88FFF2C /* NativeSharedStorage.mm in Sources */ = {isa = PBXBuildFile; fileRef = A6FB096D1E907D7770E22F53 /* NativeSharedStorage.mm */; };
 		DF63AB3216AA3B716EF2C354 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */; };
+		54FF2DB4217F44FA9D5831B9 /* MFContainerSniffer.mm in Sources */ = {isa = PBXBuildFile; fileRef = 2546CFB487F349BEA5BC58F2 /* MFContainerSniffer.mm */; };
+		0FBF6003B9C341CEB63FC0A8 /* MFDownloadEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8A0CC75EE12547A486B950FA /* MFDownloadEngine.mm */; };
+		45D56A156A104BA3B9677F98 /* MFReceiptStore.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1542CC01F7BC4B79BB7FEDF3 /* MFReceiptStore.mm */; };
+		850B55296EF447F39C6A14CF /* NativeDownloadEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = B640C74CED024E8EAF3D7F6B /* NativeDownloadEngine.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -57,6 +61,14 @@
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		FD92073369433005EB5EB81A /* NativeTimer.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeTimer.mm; sourceTree = "<group>"; };
 		FDEDD469C0DD290F171C9FE9 /* UniformTypeIdentifiers.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UniformTypeIdentifiers.framework; path = System/Library/Frameworks/UniformTypeIdentifiers.framework; sourceTree = SDKROOT; };
+		607BF1FABA654E39BF33B0B6 /* MFContainerSniffer.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = MFContainerSniffer.h; sourceTree = "<group>"; };
+		2546CFB487F349BEA5BC58F2 /* MFContainerSniffer.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFContainerSniffer.mm; sourceTree = "<group>"; };
+		8BFF767E70BC46948BF1EE14 /* MFDownloadEngine.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = MFDownloadEngine.h; sourceTree = "<group>"; };
+		8A0CC75EE12547A486B950FA /* MFDownloadEngine.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFDownloadEngine.mm; sourceTree = "<group>"; };
+		C1314EE5CAA54A9FBADD21AD /* MFReceiptStore.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = MFReceiptStore.h; sourceTree = "<group>"; };
+		1542CC01F7BC4B79BB7FEDF3 /* MFReceiptStore.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFReceiptStore.mm; sourceTree = "<group>"; };
+		6EF602447E994F26A53EC853 /* NativeDownloadEngine.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeDownloadEngine.h; sourceTree = "<group>"; };
+		B640C74CED024E8EAF3D7F6B /* NativeDownloadEngine.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeDownloadEngine.mm; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -93,6 +105,7 @@
 				81AB9BB72411601600AC10FF /* LaunchScreen.storyboard */,
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 				869687EBB4547E2B3E47EB0B /* audio */,
+				4E094BCBBDCE42AEAAD1A289 /* download */,
 				A0530EDA73F405DC83C8526C /* sharedStorage */,
 				CB7CE5B07C0F0E3BE90315CF /* system */,
 				03FD310C94ADCF00A34F060C /* tags */,
@@ -220,6 +233,22 @@
 				62931976876E6876B5F47BA8 /* MusicFree */,
 			);
 			name = ExpoModulesProviders;
+			sourceTree = "<group>";
+		};
+		4E094BCBBDCE42AEAAD1A289 /* download */ = {
+			isa = PBXGroup;
+			children = (
+				607BF1FABA654E39BF33B0B6 /* MFContainerSniffer.h */,
+				2546CFB487F349BEA5BC58F2 /* MFContainerSniffer.mm */,
+				8BFF767E70BC46948BF1EE14 /* MFDownloadEngine.h */,
+				8A0CC75EE12547A486B950FA /* MFDownloadEngine.mm */,
+				C1314EE5CAA54A9FBADD21AD /* MFReceiptStore.h */,
+				1542CC01F7BC4B79BB7FEDF3 /* MFReceiptStore.mm */,
+				6EF602447E994F26A53EC853 /* NativeDownloadEngine.h */,
+				B640C74CED024E8EAF3D7F6B /* NativeDownloadEngine.mm */,
+			);
+			name = download;
+			path = MusicFree/download;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -404,6 +433,10 @@
 				5FCA13EAD33BA8FD2D78B31D /* NativeSystem.mm in Sources */,
 				4692E2BF9C7877CFAA28DAC9 /* NativeAudioTags.mm in Sources */,
 				C82454F1345AF6AD3B45BC64 /* NativeTimer.mm in Sources */,
+				54FF2DB4217F44FA9D5831B9 /* MFContainerSniffer.mm in Sources */,
+				0FBF6003B9C341CEB63FC0A8 /* MFDownloadEngine.mm in Sources */,
+				45D56A156A104BA3B9677F98 /* MFReceiptStore.mm in Sources */,
+				850B55296EF447F39C6A14CF /* NativeDownloadEngine.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
