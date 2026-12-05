@@ -2,15 +2,30 @@
 //  NativeSharedStorage.mm
 //  MusicFree —— SharedStorage TurboModule iOS 实现（New Architecture）
 //
-//  iOS 无 MediaStore，也无公共「下载」目录，文件落到 app 的 Documents。
-//  ⚠ 当前它对用户**不可见**：Info.plist 未开 UIFileSharingEnabled，而且不能贸然开——
-//  iOS 的 basePath 就是 Documents，其下已有 mmkv/、plugins/、download/ 等内部状态，
-//  开启文件共享会把它们一并暴露给用户并允许删改。要让备份可见，需先把内部状态迁到
-//  Library/Application Support，或改走文档导出器 / 分享面板由用户选位置。此决策待定。
-//  定位方向上 iOS 无 content://，URI 到路径是平凡映射，只需还原并校验可读。
+//  导出的备份放到 Files 可见的 Documents/backup，内部状态在 Library/Application Support/MusicFree
 //
 
 #import "NativeSharedStorage.h"
+
+static NSString *_Nullable MFResolveLocalFilePath(NSString *fileLocation) {
+    if ([fileLocation hasPrefix:@"/"]) return fileLocation;
+
+    NSString *filePrefix = @"file://";
+    if ([fileLocation rangeOfString:filePrefix options:NSAnchoredSearch | NSCaseInsensitiveSearch].location != 0) {
+        return nil;
+    }
+    NSURL *url = [NSURL URLWithString:fileLocation];
+    if (url && !url.query && !url.fragment) return url.path;
+
+    /// 裸文件名中的 ? 和 # 可能被 URL 解析为分隔符，按文件路径还原
+    NSString *path = [fileLocation substringFromIndex:filePrefix.length];
+    NSString *localHostPrefix = @"localhost/";
+    if ([path rangeOfString:localHostPrefix options:NSAnchoredSearch | NSCaseInsensitiveSearch].location == 0) {
+        path = [path substringFromIndex:localHostPrefix.length - 1];
+    }
+    if (![path hasPrefix:@"/"]) return nil;
+    return path.stringByRemovingPercentEncoding ?: path;
+}
 
 @implementation NativeSharedStorage
 
@@ -31,10 +46,17 @@ RCT_EXPORT_MODULE()
             return;
         }
 
-        NSURL *dir = [[fm URLsForDirectory:NSDocumentDirectory
-                                 inDomains:NSUserDomainMask] firstObject];
-        if (dir == nil) {
+        NSURL *documents = [[fm URLsForDirectory:NSDocumentDirectory
+                                       inDomains:NSUserDomainMask] firstObject];
+        if (documents == nil) {
             reject(@"E_SAVE_TO_DOWNLOADS", @"documents directory unavailable", nil);
+            return;
+        }
+
+        NSURL *dir = [documents URLByAppendingPathComponent:@"backup" isDirectory:YES];
+        NSError *error = nil;
+        if (![fm createDirectoryAtURL:dir withIntermediateDirectories:YES attributes:nil error:&error]) {
+            reject(@"E_SAVE_TO_DOWNLOADS", error.localizedDescription, error);
             return;
         }
 
@@ -51,7 +73,7 @@ RCT_EXPORT_MODULE()
             serial += 1;
         }
 
-        NSError *error = nil;
+        error = nil;
         BOOL ok = [fm copyItemAtURL:[NSURL fileURLWithPath:sourcePath]
                               toURL:target
                               error:&error];
@@ -66,50 +88,33 @@ RCT_EXPORT_MODULE()
 - (void)findReadableFilePath:(NSString *)fileLocation
                      resolve:(RCTPromiseResolveBlock)resolve
                       reject:(RCTPromiseRejectBlock)reject {
-    // 无 provider 可查，纯路径判定，开销极小，不必换线程
-    NSString *path = nil;
-    if ([fileLocation hasPrefix:@"/"]) {
-        path = fileLocation;
-    } else {
-        NSURL *url = [NSURL URLWithString:fileLocation];
-        // 仅 file:// 有对应的本地文件；其余 scheme 无路径可言
-        if ([url.scheme.lowercaseString isEqualToString:@"file"]) {
-            path = url.path;  // 已解码百分号转义
-        }
-    }
+    NSString *path = MFResolveLocalFilePath(fileLocation);
     if (path.length == 0) {
         resolve(@"");
         return;
     }
 
-    NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm isReadableFileAtPath:path]) {
-        resolve(@"");
-        return;
-    }
-    // 与 Android 的 isFile 对齐：目录、FIFO、设备节点等都不是可读取的音频文件
-    NSDictionary *attrs = [fm attributesOfItemAtPath:path error:nil];
-    if (![attrs[NSFileType] isEqualToString:NSFileTypeRegular]) {
-        resolve(@"");
-        return;
-    }
-    // 与 Android 的 canonicalPath 对齐：解符号链接，使同一文件恒得同一路径
-    resolve([path stringByResolvingSymlinksInPath]);
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        // 与 Android 的 canonicalPath 对齐：检查链接目标，使同一文件恒得同一路径
+        NSString *resolvedPath = path.stringByResolvingSymlinksInPath;
+        NSFileManager *fm = [NSFileManager defaultManager];
+        if (![fm isReadableFileAtPath:resolvedPath]) {
+            resolve(@"");
+            return;
+        }
+        NSDictionary *attrs = [fm attributesOfItemAtPath:resolvedPath error:nil];
+        if (![attrs[NSFileType] isEqualToString:NSFileTypeRegular]) {
+            resolve(@"");
+            return;
+        }
+        resolve(resolvedPath);
+    });
 }
 
 - (void)findDisplayName:(NSString *)fileLocation
                 resolve:(RCTPromiseResolveBlock)resolve
                  reject:(RCTPromiseRejectBlock)reject {
-    // 无 provider 可查：只从路径 / file:// 取末段
-    NSString *path = nil;
-    if ([fileLocation hasPrefix:@"/"]) {
-        path = fileLocation;
-    } else {
-        NSURL *url = [NSURL URLWithString:fileLocation];
-        if ([url.scheme.lowercaseString isEqualToString:@"file"]) {
-            path = url.path;  // 已解码百分号转义
-        }
-    }
+    NSString *path = MFResolveLocalFilePath(fileLocation);
     resolve(path.lastPathComponent ?: @"");
 }
 

@@ -1,6 +1,6 @@
 /**
  * 下载引擎冒烟屏：__DEV__ 专用，直连 @/native/downloadEngine（自研引擎）
- * 验证 New Arch 下引擎加载、写 basePath/download、进度事件、暂停 / 恢复、同进程重连（getActiveTasks）
+ * 验证 New Arch 下引擎加载、写默认下载目录、进度事件、暂停 / 恢复、同进程重连（getActiveTasks）
  * 正式 core/download 落地后应删除
  */
 import { exists, stat } from '@dr.pogodin/react-native-fs';
@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { download } from '@/core/download';
 import { player } from '@/core/player';
 import { readTags } from '@/infra/audioTags';
-import { basePath } from '@/infra/paths';
+import { defaultDownloadDir } from '@/infra/paths';
 import {
     downloadEngine,
     DownloadConflictStrategy,
@@ -30,7 +30,6 @@ const SAMPLES = {
 };
 /** 封面样本（中性示例站的小 PNG），验证 A3 内嵌封面 */
 const COVER_URL = 'https://samplelib.com/png/sample-red-200x200.png';
-const DOWNLOAD_DIR = `${basePath}/download`;
 
 export default function DownloadProbeScreen() {
     const [logs, setLogs] = useState<string[]>([]);
@@ -115,7 +114,7 @@ export default function DownloadProbeScreen() {
                 attemptId: attemptRef.current,
                 contentKey: `probe-${kind}`,
                 url: SAMPLES[kind],
-                destDir: DOWNLOAD_DIR,
+                destDir: defaultDownloadDir,
                 stagingKey: `probe-${kind}`,
                 // finalName 每次运行唯一，重复测同格式不撞 target exists
                 finalName: `probe-${kind}-${attemptRef.current}`,
@@ -150,7 +149,7 @@ export default function DownloadProbeScreen() {
             attemptId: attemptRef.current,
             contentKey: 'probe-fixed',
             url: SAMPLES.mp3,
-            destDir: DOWNLOAD_DIR,
+            destDir: defaultDownloadDir,
             // .part 每次唯一避免与上次收尾竞争；finalName 固定以触发冲突
             stagingKey: `probe-fixed-${attemptRef.current}`,
             finalName: 'probe-fixed',
@@ -185,7 +184,7 @@ export default function DownloadProbeScreen() {
                 attemptId: n,
                 contentKey: `probe-pair-${n}`,
                 url: SAMPLES.mp3,
-                destDir: DOWNLOAD_DIR,
+                destDir: defaultDownloadDir,
                 stagingKey: `probe-pair-${n}`,
                 finalName: 'probe-pair',
                 conflictStrategy: s,
@@ -246,7 +245,7 @@ export default function DownloadProbeScreen() {
     /** 清下载目录下不在存活集合中的孤儿 .part；探针传空集，清掉全部残留 .part 以验证扫描/删除 */
     const cleanupOrphans = useCallback(async () => {
         try {
-            await downloadEngine.cleanupOrphans(DOWNLOAD_DIR, []);
+            await downloadEngine.cleanupOrphans(defaultDownloadDir, []);
             log('cleanupOrphans done (liveKeys=[])');
         } catch (e) {
             log(`cleanupOrphans err ${String(e)}`);
