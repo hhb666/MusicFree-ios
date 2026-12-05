@@ -12,6 +12,7 @@ import {
     resolveCover as resolveCoverFile,
     readTags,
 } from '@/infra/audioTags';
+import { os } from '@/infra/device';
 import {
     checkStorageReadAccess,
     openStorageSettings,
@@ -114,20 +115,29 @@ const AUDIO_EXTENSIONS: readonly string[] = [
 /** 每批经进度事件回传的条数 */
 const SCAN_BATCH_SIZE = 100;
 
+/** iOS 沙盒根与 realpath 可能分别使用 /var 和 /private/var */
+const scanPathKey = (path: string) =>
+    os === 'ios' ? path.replace(/^\/private(?=\/var\/)/, '') : path;
+const isInsideScanDir = (path: string, dir: string) =>
+    isUnderDir(scanPathKey(path), scanPathKey(dir));
+
 /**
- * 首装默认排除的目录：各家 ROM 存通话 / 语音录音的地方（m4a / mp3 / wav，全在音频白名单里，60 秒的时长
+ * 首装默认排除 iOS 临时导入目录及 Android ROM 的录音目录（m4a / mp3 / wav，全在音频白名单里，60 秒的时长
  * 过滤也拦不住）。只在设置里没有 `excludedDirs` 数组时回填（从未保存过、或字段缺失 / 非法）；
  * 已有数组（包括 []）原样保留。在「排除目录」里显示为普通条目，用户可删。
  * 只列主存储：SD 卡上的路径随卷而异
  */
-const DEFAULT_EXCLUDED_DIRS: readonly string[] = [
-    `${PRIMARY_STORAGE_ROOT}/Recordings`,
-    `${PRIMARY_STORAGE_ROOT}/Record`,
-    `${PRIMARY_STORAGE_ROOT}/Sounds`,
-    `${PRIMARY_STORAGE_ROOT}/MIUI/sound_recorder`,
-    `${PRIMARY_STORAGE_ROOT}/Music/Recordings`,
-    `${PRIMARY_STORAGE_ROOT}/录音`,
-];
+const DEFAULT_EXCLUDED_DIRS: readonly string[] =
+    os === 'ios'
+        ? [`${PRIMARY_STORAGE_ROOT}/Inbox`]
+        : [
+              `${PRIMARY_STORAGE_ROOT}/Recordings`,
+              `${PRIMARY_STORAGE_ROOT}/Record`,
+              `${PRIMARY_STORAGE_ROOT}/Sounds`,
+              `${PRIMARY_STORAGE_ROOT}/MIUI/sound_recorder`,
+              `${PRIMARY_STORAGE_ROOT}/Music/Recordings`,
+              `${PRIMARY_STORAGE_ROOT}/录音`,
+          ];
 
 /** 模块级单调 scanId：JS 单调分配、原样回带，供丢弃已取消旧扫描的迟到事件 */
 let scanIdCounter = 0;
@@ -877,7 +887,10 @@ export class LocalMusic implements ILocalMusic {
         const removedCandidates: { path: string; ref?: MediaRef }[] = [];
         for (const p of e.removedPaths) {
             // 全盘模式：只认落在本次实际扫过的根之下的删除（护栏见 #scanRootGuard）
-            if (guard !== null && !guard.some(root => isUnderDir(p, root))) {
+            if (
+                guard !== null &&
+                !guard.some(root => isInsideScanDir(p, root))
+            ) {
                 continue;
             }
             const ref = draft.musicByPath[p];
@@ -890,7 +903,7 @@ export class LocalMusic implements ILocalMusic {
         const pruneDirs = this.#scanPruneDirs;
         if (pruneDirs.length > 0) {
             for (const p of Object.keys(draft.musicByPath)) {
-                if (pruneDirs.some(dir => isUnderDir(p, dir))) {
+                if (pruneDirs.some(dir => isInsideScanDir(p, dir))) {
                     this.#dropFromDraft(draft, p);
                 }
             }
@@ -964,7 +977,9 @@ export class LocalMusic implements ILocalMusic {
         if (!hasSharedReadAccess) {
             return false;
         }
-        return mountedRootKeys.some(root => isAtOrUnderDir(key, root));
+        return os === 'ios'
+            ? isInsideScanDir(key, PRIMARY_STORAGE_ROOT)
+            : mountedRootKeys.some(root => isAtOrUnderDir(key, root));
     }
 
     /**
@@ -1213,6 +1228,8 @@ export class LocalMusic implements ILocalMusic {
         }
     }
 }
+
+export const isLocalMusicSupported = isMediaScannerSupported;
 
 /** 裸对象 live-binding，UX 直接 localMusic.xxx()；由 app/container 装配 */
 export let localMusic: ILocalMusic;

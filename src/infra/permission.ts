@@ -19,8 +19,7 @@ import systemGates from '@/infra/systemGates';
 export type StorageAccessStatus = 'granted' | 'denied' | 'blocked';
 
 // Android 11（R, API 30）起走全文件访问；此前走运行时读存储权限。非 Android 无此概念
-const isAndroid = Platform.OS === 'android';
-const usesAllFilesAccess = isAndroid && Number(Platform.Version) >= 30;
+const usesAllFilesAccess = () => Number(Platform.Version) >= 30;
 
 function fromResult(status: string): StorageAccessStatus {
     if (status === RESULTS.GRANTED) return 'granted';
@@ -30,8 +29,9 @@ function fromResult(status: string): StorageAccessStatus {
 
 /** 查读存储访问：R+ 判全文件访问 / ≤10 查 READ_EXTERNAL_STORAGE。注意 Android check 不产 blocked（那是 request 后才知） */
 export async function checkStorageReadAccess(): Promise<StorageAccessStatus> {
-    if (!isAndroid) return 'denied'; // 本地存储扫描仅 Android
-    if (usesAllFilesAccess) {
+    if (Platform.OS === 'ios') return 'granted'; // 应用沙盒 Documents 免存储权限
+    if (Platform.OS !== 'android') return 'denied';
+    if (usesAllFilesAccess()) {
         return (await systemGates.isAllFilesAccessGranted())
             ? 'granted'
             : 'denied';
@@ -45,8 +45,9 @@ export async function checkStorageReadAccess(): Promise<StorageAccessStatus> {
  * ≤10 弹标准运行时权限窗 → 同步返回结果（可能 blocked）
  */
 export async function requestStorageReadAccess(): Promise<StorageAccessStatus> {
-    if (!isAndroid) return 'denied';
-    if (usesAllFilesAccess) {
+    if (Platform.OS === 'ios') return 'granted';
+    if (Platform.OS !== 'android') return 'denied';
+    if (usesAllFilesAccess()) {
         if (await systemGates.isAllFilesAccessGranted()) return 'granted';
         await systemGates.requestAllFilesAccess();
         return checkStorageReadAccess();
@@ -59,8 +60,9 @@ export async function requestStorageReadAccess(): Promise<StorageAccessStatus> {
  * ≤10 请求 WRITE_EXTERNAL_STORAGE——与 READ 同 STORAGE 权限组，READ 已授予时系统静默 granted、不弹窗
  */
 export async function requestStorageWriteAccess(): Promise<StorageAccessStatus> {
-    if (!isAndroid) return 'denied';
-    if (usesAllFilesAccess) {
+    if (Platform.OS === 'ios') return 'granted';
+    if (Platform.OS !== 'android') return 'denied';
+    if (usesAllFilesAccess()) {
         return requestStorageReadAccess();
     }
     return fromResult(

@@ -3,6 +3,7 @@
  * 卷会插拔，故每次要用都现问系统、此层不缓存；「记住见过哪些卷」是业务判断，归调用方
  */
 import { os } from '@/infra/device';
+import { userDocumentsPath } from '@/infra/paths';
 import systemGates from '@/infra/systemGates';
 import { stripTrailingSlash } from '@/utils/path';
 
@@ -11,10 +12,13 @@ import type { StorageVolumeInfo } from '@/native/specs/NativeSystem';
 export type StorageVolume = StorageVolumeInfo;
 
 /**
- * 主共享存储根：Android 上恒定如此
+ * 主存储根：Android 的共享存储 / iOS 的应用 Documents
  * 卷列表拿不到时的兜底——扫描/浏览宁可只认内置存储，也不能一个根都没有
  */
-export const PRIMARY_STORAGE_ROOT = '/storage/emulated/0';
+export const PRIMARY_STORAGE_ROOT =
+    os === 'ios'
+        ? stripTrailingSlash(userDocumentsPath)
+        : '/storage/emulated/0';
 
 /**
  * 枚举外部存储卷；非 Android 恒空数组，桥故障原样抛出

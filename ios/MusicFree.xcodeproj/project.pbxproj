@@ -28,6 +28,9 @@
 		0FBF6003B9C341CEB63FC0A8 /* MFDownloadEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8A0CC75EE12547A486B950FA /* MFDownloadEngine.mm */; };
 		45D56A156A104BA3B9677F98 /* MFReceiptStore.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1542CC01F7BC4B79BB7FEDF3 /* MFReceiptStore.mm */; };
 		850B55296EF447F39C6A14CF /* NativeDownloadEngine.mm in Sources */ = {isa = PBXBuildFile; fileRef = B640C74CED024E8EAF3D7F6B /* NativeDownloadEngine.mm */; };
+		8A5F857C97A140C2BD1AB41F /* MFLegacyTagText.mm in Sources */ = {isa = PBXBuildFile; fileRef = B973129E24D8445C857F9A05 /* MFLegacyTagText.mm */; };
+		685A00173DA841378CAB1F00 /* MFMediaScanner.mm in Sources */ = {isa = PBXBuildFile; fileRef = 67DB3BFB4CE7469A9822A010 /* MFMediaScanner.mm */; };
+		32B0BC75034546CB8FD5F884 /* NativeMediaScanner.mm in Sources */ = {isa = PBXBuildFile; fileRef = 3342E0477D72431CB9608925 /* NativeMediaScanner.mm */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -69,6 +72,12 @@
 		1542CC01F7BC4B79BB7FEDF3 /* MFReceiptStore.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFReceiptStore.mm; sourceTree = "<group>"; };
 		6EF602447E994F26A53EC853 /* NativeDownloadEngine.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeDownloadEngine.h; sourceTree = "<group>"; };
 		B640C74CED024E8EAF3D7F6B /* NativeDownloadEngine.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeDownloadEngine.mm; sourceTree = "<group>"; };
+		C3C8F69CCA9444AB9F329A1D /* MFLegacyTagText.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = MFLegacyTagText.h; sourceTree = "<group>"; };
+		B973129E24D8445C857F9A05 /* MFLegacyTagText.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFLegacyTagText.mm; sourceTree = "<group>"; };
+		A0B5FAAF6AEC4D22B8A73496 /* MFMediaScanner.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = MFMediaScanner.h; sourceTree = "<group>"; };
+		67DB3BFB4CE7469A9822A010 /* MFMediaScanner.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = MFMediaScanner.mm; sourceTree = "<group>"; };
+		A8522E244D3E4DE193E48CE4 /* NativeMediaScanner.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativeMediaScanner.h; sourceTree = "<group>"; };
+		3342E0477D72431CB9608925 /* NativeMediaScanner.mm */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.cpp.objcpp; path = NativeMediaScanner.mm; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -106,6 +115,7 @@
 				13B07FB81A68108700A75B9A /* PrivacyInfo.xcprivacy */,
 				869687EBB4547E2B3E47EB0B /* audio */,
 				4E094BCBBDCE42AEAAD1A289 /* download */,
+				3316C827A25D4B40837001CC /* scanner */,
 				A0530EDA73F405DC83C8526C /* sharedStorage */,
 				CB7CE5B07C0F0E3BE90315CF /* system */,
 				03FD310C94ADCF00A34F060C /* tags */,
@@ -249,6 +259,20 @@
 			);
 			name = download;
 			path = MusicFree/download;
+			sourceTree = "<group>";
+		};
+		3316C827A25D4B40837001CC /* scanner */ = {
+			isa = PBXGroup;
+			children = (
+				C3C8F69CCA9444AB9F329A1D /* MFLegacyTagText.h */,
+				B973129E24D8445C857F9A05 /* MFLegacyTagText.mm */,
+				A0B5FAAF6AEC4D22B8A73496 /* MFMediaScanner.h */,
+				67DB3BFB4CE7469A9822A010 /* MFMediaScanner.mm */,
+				A8522E244D3E4DE193E48CE4 /* NativeMediaScanner.h */,
+				3342E0477D72431CB9608925 /* NativeMediaScanner.mm */,
+			);
+			name = scanner;
+			path = MusicFree/scanner;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -433,6 +457,9 @@
 				5FCA13EAD33BA8FD2D78B31D /* NativeSystem.mm in Sources */,
 				4692E2BF9C7877CFAA28DAC9 /* NativeAudioTags.mm in Sources */,
 				C82454F1345AF6AD3B45BC64 /* NativeTimer.mm in Sources */,
+				8A5F857C97A140C2BD1AB41F /* MFLegacyTagText.mm in Sources */,
+				685A00173DA841378CAB1F00 /* MFMediaScanner.mm in Sources */,
+				32B0BC75034546CB8FD5F884 /* NativeMediaScanner.mm in Sources */,
 				54FF2DB4217F44FA9D5831B9 /* MFContainerSniffer.mm in Sources */,
 				0FBF6003B9C341CEB63FC0A8 /* MFDownloadEngine.mm in Sources */,
 				45D56A156A104BA3B9677F98 /* MFReceiptStore.mm in Sources */,

@@ -26,6 +26,7 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
     unlink: (path: string) => mockUnlink(path),
 }));
 jest.mock('@/infra/paths', () => ({ defaultDownloadDir: '/dl' }));
+jest.mock('@/infra/device', () => ({ os: 'android' }));
 
 // 下列模块在 import 期就要碰原生 / MMKV，与本组用例无关，给最小替身
 const mockSetObject = jest.fn((..._args: unknown[]) => true);
@@ -887,6 +888,40 @@ describe('全盘扫描的存储卷根', () => {
             expect(library.musicByPath[SD_SONG]).toBeDefined();
             // 内置存储这次实扫了，它报删就是真删
             expect(library.musicByPath[INTERNAL_SONG]).toBeUndefined();
+        });
+
+        it('iOS 全盘：接受 /var 根下由原生返回的 /private/var 删除差量', async () => {
+            const documents = '/var/mobile/sandbox/Documents';
+            const ios = jest.replaceProperty(
+                jest.requireMock('@/infra/device'),
+                'os',
+                'ios',
+            );
+            const root = jest.replaceProperty(
+                jest.requireMock('@/infra/storageVolumes'),
+                'PRIMARY_STORAGE_ROOT',
+                documents,
+            );
+            const removed = `/private${documents}/gone.mp3`;
+            try {
+                seed([removed]);
+                withStore({ scanSettings: { mode: 'all', excludedDirs: [] } });
+                mockGetStorageVolumes.mockResolvedValue([]);
+                mockExists.mockResolvedValue(false);
+                const localMusic = new LocalMusic(deps);
+                localMusic.startScan();
+                await flushScanLaunch();
+                emitComplete([removed]);
+                await flushScanLaunch();
+                expect(library.musicByPath[removed]).toBeUndefined();
+                expect(mediaMeta.clearLocalFile).toHaveBeenCalledWith(
+                    expect.objectContaining({ platform: 'demo', id: removed }),
+                    removed,
+                );
+            } finally {
+                root.restore();
+                ios.restore();
+            }
         });
 
         it('用户明确排除的目录照清——哪怕原生一条 removedPaths 都没报', async () => {

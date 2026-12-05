@@ -117,6 +117,7 @@
         "NativeAudioEngine": "NativeAudioEngine",
         "NativeAudioTags": "NativeAudioTags",
         "NativeDownloadEngine": "NativeDownloadEngine",
+        "NativeMediaScanner": "NativeMediaScanner",
         "NativeSharedStorage": "NativeSharedStorage",
         "NativeSystem": "NativeSystem",
         "NativeTimer": "NativeTimer"

@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
-import { Platform } from 'react-native';
 
 import { isDownloadSupported } from '@/core/download';
+import { isLocalMusicSupported } from '@/core/localMusic';
 import { useT } from '@/i18n';
 
 import { EntryCards } from './EntryCards';
@@ -16,14 +16,14 @@ import type { EntryCardItem } from './EntryCards';
  * 也让四张类型卡两列排满、不出末行孤卡（见 HistoryEntryCard）。
  * 类型顺序按使用频率：先「我的」（本地 / 下载），后「发现」（榜单 / 推荐歌单）；
  * 类型差异不靠区块标题表达——三到五张卡再一分，每组只剩一两张，页面就碎了。
- * 本地音乐与下载有平台条件（扫描设备音频与下载引擎目前只有 Android 有），不可用时不占位。
+ * 本地音乐与下载根据原生引擎是否可用显示。
  * 类型卡纯导航、不订阅数据；只有最近播放卡订阅历史（副题），且高度恒定，header 高度不随数据变。
  */
 export function HomeEntries() {
     const t = useT();
     const navigation = useNavigation();
     const items: EntryCardItem[] = [];
-    if (Platform.OS === 'android') {
+    if (isLocalMusicSupported) {
         items.push({
             key: 'localMusic',
             label: t('localMusic.title'),
