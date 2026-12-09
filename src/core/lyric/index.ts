@@ -23,7 +23,13 @@ import {
     writeCustomLyric,
 } from './fileStore';
 import { canFetchLyric } from './legacyCompat';
-import { findActiveLine, parseLyric } from './parser';
+import {
+    readLegacyUploadedLyric,
+    removeLegacyUploadedLyric,
+} from './legacyUploadedLyric';
+import { readLocalFileLyric } from './localFileLyric';
+import { toLyricText } from './lrcText';
+import { findActiveLine } from './parser';
 import {
     NO_ACTIVE_LINE,
     NO_LYRIC_OFFSET,
@@ -32,6 +38,7 @@ import {
     setLyricState,
     subscribeLyricContent as subscribeContent,
 } from './store';
+import { parseRawLyric, toCacheableLyric } from './structured';
 
 import type {
     EffectiveLyric,
@@ -78,6 +85,7 @@ const LOADING_STATE: LyricState = {
     lines: [],
     meta: {},
     hasTranslation: false,
+    hasRomanization: false,
     timed: false,
     origin: PLUGIN_ORIGIN,
 };
@@ -87,24 +95,15 @@ const UNAVAILABLE_STATE: LyricState = {
     lines: [],
     meta: {},
     hasTranslation: false,
+    hasRomanization: false,
     timed: false,
     origin: PLUGIN_ORIGIN,
 };
 
-/**
- * 把插件返回的原始歌词归一为可落盘的文本；解析不出可显示的行时返回 null
- *
- * 判「到底有没有词」必须真解析一次，不能只看 rawLrc 非空：插件可能返回一串空白，
- * 或只有 [ti:]/[ar:] 标签的空壳。把这些当成有词缓存下来，之后每次都是空白画布且不再联网
- */
-function toStoredText(raw: RawLyric | null): LyricText | null {
-    const rawLrc = typeof raw?.rawLrc === 'string' ? raw.rawLrc : '';
-    const translation =
-        typeof raw?.translation === 'string' ? raw.translation : undefined;
-    if (parseLyric(rawLrc, { translation }).lines.length === 0) {
-        return null;
-    }
-    return translation === undefined ? { rawLrc } : { rawLrc, translation };
+/** 某首歌解析前的歌词来源（行级文本或结构化歌词）与它的出处；lyric 为 null 表示取不到 */
+interface ResolvedLyric {
+    lyric: RawLyric | null;
+    origin: LyricOrigin;
 }
 
 /**
@@ -243,7 +242,7 @@ export class Lyric implements ILyric {
                 return;
             }
             if (
-                !resolved.text &&
+                !resolved.lyric &&
                 resolved.origin.kind === 'plugin' &&
                 (this.#config.get('lyric.autoSearchLyric') ?? false)
             ) {
@@ -252,12 +251,12 @@ export class Lyric implements ILyric {
                     current && isSameMediaRef(current, item) ? current : item;
                 this.#autoSearchGeneration = generation;
                 try {
-                    const text = await this.#searchSimilarLyric(
+                    const found = await this.#searchSimilarLyric(
                         searchItem,
                         generation,
                     );
-                    if (text) {
-                        resolved = { text, origin: PLUGIN_ORIGIN };
+                    if (found) {
+                        resolved = { lyric: found, origin: PLUGIN_ORIGIN };
                     }
                 } finally {
                     if (this.#autoSearchGeneration === generation) {
@@ -266,7 +265,8 @@ export class Lyric implements ILyric {
                 }
             }
             origin = resolved.origin;
-            const parsed = this.#parseSource(resolved.text);
+            // 来源是不可信输入，由 parseRawLyric 先归一再解析
+            const parsed = parseRawLyric(resolved.lyric);
             lines = parsed.lines;
             meta = parsed.meta;
             timed = parsed.timed;
@@ -291,6 +291,9 @@ export class Lyric implements ILyric {
             lines,
             meta,
             hasTranslation: lines.some(line => line.translation !== undefined),
+            hasRomanization: lines.some(
+                line => line.romanization !== undefined,
+            ),
             timed,
             origin,
         });
@@ -304,7 +307,7 @@ export class Lyric implements ILyric {
     async #searchSimilarLyric(
         item: MusicItem,
         generation: number,
-    ): Promise<LyricText | null> {
+    ): Promise<RawLyric | null> {
         const query = similarSearchTitle(item);
         if (!query) {
             return null;
@@ -353,12 +356,12 @@ export class Lyric implements ILyric {
                 return null;
             }
             try {
-                const text = await withTimeout(
+                const found = await withTimeout(
                     this.#resolvePluginLyric(match),
                     lyricBudget,
                 );
-                if (text && this.#canContinueAutoSearch(generation)) {
-                    return text;
+                if (found && this.#canContinueAutoSearch(generation)) {
+                    return found;
                 }
             } catch {
                 // 此源取词失败，继续尝试下一个歌词源
@@ -398,34 +401,30 @@ export class Lyric implements ILyric {
     async #resolveLyric(
         item: MusicItem,
         override: LyricOverride | undefined,
-    ): Promise<EffectiveLyric> {
+    ): Promise<ResolvedLyric> {
         if (override?.kind === 'custom') {
-            const text = await readCustomLyric(item);
-            if (text) {
-                return { text, origin: { kind: 'custom' } };
+            const lyric = await readCustomLyric(item);
+            if (lyric) {
+                return { lyric, origin: { kind: 'custom' } };
             }
         } else if (override?.kind === 'associated') {
             return {
-                text: await this.#resolvePluginLyric(override.musicItem),
+                lyric: await this.#resolvePluginLyric(override.musicItem),
                 origin: { kind: 'associated', musicItem: override.musicItem },
             };
         }
+        // 0.x 上传的歌词 > 插件词 > 本机文件的歌词（第一、三项是 0.x 兼容，见各兼容模块）
         return {
-            text: await this.#resolvePluginLyric(item),
+            lyric:
+                (await readLegacyUploadedLyric(item)) ??
+                (await this.#resolvePluginLyric(item)) ??
+                (await readLocalFileLyric(
+                    item,
+                    this.#mediaMeta,
+                    this.#pluginManager,
+                )),
             origin: PLUGIN_ORIGIN,
         };
-    }
-
-    /** 归一并解析一份歌词来源（关联记录或插件结果）；来源是不可信输入，非字符串字段强制归一避免 parser 崩 */
-    #parseSource(
-        source: { rawLrc?: string; translation?: string } | null | undefined,
-    ) {
-        const rawLrc = typeof source?.rawLrc === 'string' ? source.rawLrc : '';
-        const translation =
-            typeof source?.translation === 'string'
-                ? source.translation
-                : undefined;
-        return parseLyric(rawLrc, { translation });
     }
 
     /**
@@ -435,10 +434,10 @@ export class Lyric implements ILyric {
      * 插件不存在、插件不支持取词（装回或换个插件就有了）、getLyric 抛错或超时（网络抖动是暂时的）
      * 记错任何一种，都会把「此刻拿不到」变成「一整天都没有」
      */
-    async #resolvePluginLyric(item: MusicItem): Promise<LyricText | null> {
+    async #resolvePluginLyric(item: MusicItem): Promise<RawLyric | null> {
         const cached = await readCachedLyric(item);
         if (cached.kind === 'hit') {
-            return cached.text;
+            return cached.lyric;
         }
         if (cached.kind === 'none') {
             return null;
@@ -459,14 +458,14 @@ export class Lyric implements ILyric {
             // 网络失败 / 插件出错 / 超时：暂时性的，不记负缓存
             return null;
         }
-        const text = toStoredText(raw);
-        if (!text) {
+        const lyric = toCacheableLyric(raw);
+        if (!lyric) {
             await writeCachedMiss(item);
             return null;
         }
         // 写缓存失败不能连累这次取词——词已经拿到了，落不了盘只是下次再请求一遍
-        await writeCachedLyric(item, text).catch(() => undefined);
-        return text;
+        await writeCachedLyric(item, lyric).catch(() => undefined);
+        return lyric;
     }
 
     #handleProgress = (progress: Progress): void => {
@@ -516,8 +515,8 @@ export class Lyric implements ILyric {
         try {
             // 取选中项所属插件的权威完整歌词（含翻译）；经缓存，故预览时取过就不再请求
             // 解析不出可显示行时返回 null，即视为无效关联（避免误报成功后画布空白）
-            const text = await this.#resolvePluginLyric(source);
-            if (!text) {
+            const found = await this.#resolvePluginLyric(source);
+            if (!found) {
                 return false;
             }
             // 落库到 target 名下；不可信 DTO 序列化失败时 setLyricOverride 返 false
@@ -546,18 +545,21 @@ export class Lyric implements ILyric {
         // 关联与手工编辑一并清；文件删不掉也无碍，没有来源指向它，读不到就是读不到
         // 与重取并发：标记已清，取词不会再读到这个文件；且重取的失效动作必须同步发生，
         // 不能等在删文件之后，否则间隙里的进度事件仍会按旧时间轴发布当前行
-        const removal = deleteCustomLyric(target);
+        const removal = Promise.all([
+            deleteCustomLyric(target),
+            removeLegacyUploadedLyric(target),
+        ]);
         // 恢复的正是当前播放歌 → 立即重取重渲染（回落插件默认词）；非当前歌只清除
         // 重取要联网、可能很久，不等它：持久化完成即结算，调用方（编辑页）不被插件拖住
         this.#refetchIfCurrent(target).catch(() => {});
         await removal;
     }
 
-    getEffectiveLyric(target: MusicItem): Promise<EffectiveLyric> {
-        return this.#resolveLyric(
-            target,
-            this.#mediaMeta.getLyricOverride(target),
-        );
+    async getEffectiveLyric(target: MusicItem): Promise<EffectiveLyric> {
+        const override = this.#mediaMeta.getLyricOverride(target);
+        const { lyric, origin } = await this.#resolveLyric(target, override);
+        // 交给编辑器的只有行级文本：结构化歌词在这里换成 LRC
+        return { text: toLyricText(lyric), origin };
     }
 
     async setCustomLyric(
