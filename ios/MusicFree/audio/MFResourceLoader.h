@@ -22,11 +22,12 @@ extern NSString *const MFPlaceholderPrefix;  // "musicfree://resolve/"
 /// per-asset 资源加载委托（asset.resourceLoader 弱持有 → 需与 AVPlayerItem 一起 retain）
 @interface MFResourceLoader : NSObject <AVAssetResourceLoaderDelegate>
 /// queue 为资源加载委托回调所在的串行队（与 resolve 回填共用，保 loader 状态安全）
-- (instancetype)initWithCacheKey:(NSString *)cacheKey
-                      streamType:(nullable NSString *)streamType
-                          engine:(MFAudioEngine *)engine
-                           queue:(dispatch_queue_t)queue
-                           cache:(nullable MFMediaCache *)cache;
+- (instancetype)initWithSlotId:(int64_t)slotId
+                      cacheKey:(NSString *)cacheKey
+                    streamType:(nullable NSString *)streamType
+                        engine:(MFAudioEngine *)engine
+                         queue:(dispatch_queue_t)queue
+                         cache:(nullable MFMediaCache *)cache;
 
 /// 释放正在进行的 URLSession（换槽/reset 时）
 - (void)invalidate;

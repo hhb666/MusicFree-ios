@@ -129,9 +129,11 @@ typedef void (^MFResolveCompletion)(NSString *_Nullable url,
 
 #pragma mark - 惰性解析编排（供 MFResourceLoader 回调）
 
-/// loader 需要某 cacheKey 的真实源时调用：引擎 emit onResolveSource + 25s 超时，
+/// loader 需要某槽的真实源时调用：按 slotId（缺失时回退 cacheKey）匹配槽并 emit onResolveSource + 25s 超时，
 /// 结果经 provideSource 回填后调 completion（url=nil 视为失败/取消）
-- (void)resolveCacheKey:(NSString *)cacheKey completion:(MFResolveCompletion)completion;
+- (void)resolveSlotId:(int64_t)slotId
+             cacheKey:(NSString *)cacheKey
+           completion:(MFResolveCompletion)completion;
 
 /// JS resolver 回填（纯桥转发）；cacheByKey=NO 表示该资源与 cacheKey 不精确对应，绕过字节缓存
 - (void)provideSourceRequestId:(NSInteger)requestId

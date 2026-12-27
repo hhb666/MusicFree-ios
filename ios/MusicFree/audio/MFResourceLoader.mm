@@ -12,6 +12,7 @@ NSString *const MFPlaceholderScheme = @"musicfree";
 NSString *const MFPlaceholderPrefix = @"musicfree://resolve/";
 
 @interface MFResourceLoader () <NSURLSessionDataDelegate>
+@property(nonatomic, assign) int64_t slotId;
 @property(nonatomic, copy) NSString *cacheKey;
 @property(nonatomic, copy, nullable) NSString *streamType;
 @property(nonatomic, weak) MFAudioEngine *engine;
@@ -50,12 +51,14 @@ static BOOL MFIsSettled(AVAssetResourceLoadingRequest *_Nullable request) {
 
 @implementation MFResourceLoader
 
-- (instancetype)initWithCacheKey:(NSString *)cacheKey
-                      streamType:(nullable NSString *)streamType
-                          engine:(MFAudioEngine *)engine
-                           queue:(dispatch_queue_t)queue
-                           cache:(nullable MFMediaCache *)cache {
+- (instancetype)initWithSlotId:(int64_t)slotId
+                      cacheKey:(NSString *)cacheKey
+                    streamType:(nullable NSString *)streamType
+                        engine:(MFAudioEngine *)engine
+                         queue:(dispatch_queue_t)queue
+                         cache:(nullable MFMediaCache *)cache {
     if (self = [super init]) {
+        _slotId = slotId;
         _cacheKey = [cacheKey copy];
         _streamType = [streamType copy];
         _engine = engine;
@@ -143,9 +146,10 @@ static BOOL MFIsSettled(AVAssetResourceLoadingRequest *_Nullable request) {
 - (void)triggerResolve {
     self.resolving = YES;
     __weak __typeof__(self) weakSelf = self;
-    [self.engine resolveCacheKey:self.cacheKey
-                      completion:^(NSString *_Nullable url, NSDictionary<NSString *, NSString *> *headers,
-                                   BOOL cacheByKey) {
+    [self.engine resolveSlotId:self.slotId
+                      cacheKey:self.cacheKey
+                    completion:^(NSString *_Nullable url, NSDictionary<NSString *, NSString *> *headers,
+                                 BOOL cacheByKey) {
         __strong __typeof__(self) self = weakSelf;
         if (!self) return;
         dispatch_async(self.queue, ^{ [self handleResolvedURL:url headers:headers cacheByKey:cacheByKey]; });
@@ -452,7 +456,7 @@ didReceiveResponse:(NSURLResponse *)response
             ? ((NSHTTPURLResponse *)response).statusCode : 200;
         long long crStart = -1, crTotal = -1;
         if ([response isKindOfClass:[NSHTTPURLResponse class]]) {
-            NSString *cr = ((NSHTTPURLResponse *)response).allHeaderFields[@"Content-Range"];
+            NSString *cr = [((NSHTTPURLResponse *)response) valueForHTTPHeaderField:@"Content-Range"];
             if (cr) [self parseContentRange:cr start:&crStart total:&crTotal];
         }
         // 校验：能否服务给 AVPlayer + 能否写缓存（防服务器忽略 Range / 错误页污染缓存）
@@ -574,7 +578,7 @@ didCompleteWithError:(nullable NSError *)error {
     info.byteRangeAccessSupported = NO;
     if ([response isKindOfClass:[NSHTTPURLResponse class]]) {
         NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
-        NSString *contentRange = http.allHeaderFields[@"Content-Range"];
+        NSString *contentRange = [http valueForHTTPHeaderField:@"Content-Range"];
         if (contentRange) {
             // "bytes start-end/total" → 取 total 作全长
             NSRange slash = [contentRange rangeOfString:@"/"];
