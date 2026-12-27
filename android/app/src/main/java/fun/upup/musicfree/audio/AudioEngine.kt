@@ -8,7 +8,6 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.media.AudioManager
-import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -53,6 +52,7 @@ import `fun`.upup.musicfree.R
 import `fun`.upup.musicfree.appWidget.PlaybackWidgets
 import `fun`.upup.musicfree.appWidget.TrackKey
 import `fun`.upup.musicfree.appWidget.WidgetCommand
+import `fun`.upup.musicfree.audio.fx.FxRenderersFactory
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -159,6 +159,8 @@ object AudioEngine {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
+    private var mixWithOthers = false
+    private var castActive = false
     private var session: MediaLibrarySession? = null
 
     /** resolver 在 loader 后台线程读，write 在主线程，需 volatile 保可见性。 */
@@ -216,15 +218,6 @@ object AudioEngine {
     private val cacheExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private var cacheDatabaseProvider: StandaloneDatabaseProvider? = null
     private var legacyCachePurgeScheduled = false
-
-    /**
-     * 均衡器：绑到 init 时定死的 audioSessionId，单实例；建失败则 sticky 降级(eqUnavailable)。
-     * band 配置的真相源 = 活着的 Equalizer 本体(固定 session 不重建不丢)，故无需影子配置。
-     */
-    private var audioSessionId = C.AUDIO_SESSION_ID_UNSET
-    private var equalizer: Equalizer? = null
-    private var eqEnabled = false
-    private var eqUnavailable = false
 
     /**
      * 远程上/下一首的往返保活：暂停态 ExoPlayer 已放掉自己的唤醒锁，蓝牙按键分发也不持锁，
@@ -330,7 +323,8 @@ object AudioEngine {
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        val p = ExoPlayer.Builder(appCtx)
+        // 音效处理器插在默认 AudioSink 的处理链首位（见 audio/fx）
+        val p = ExoPlayer.Builder(appCtx, FxRenderersFactory(appCtx))
             .setAudioAttributes(attrs, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -371,13 +365,10 @@ object AudioEngine {
         forwarding.remotePlaybackGate = { callback.allowsRemotePlayback(session?.controllerForCurrentRequest) }
         SessionLyric.attach(p, forwarding, ::sessionLyricState)
         PlaybackWidgets.attachPlayer(appCtx, p)
-        // 定死 audioSessionId：均衡器绑一次(固定 session)全程有效，无需随播放重挂
+        // 定死 audioSessionId：播放全程保持同一个 session
         val am = appCtx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val sid = am?.generateAudioSessionId() ?: AudioManager.ERROR
-        if (sid != AudioManager.ERROR) {
-            audioSessionId = sid
-            p.setAudioSessionId(sid)
-        }
+        if (sid != AudioManager.ERROR) p.setAudioSessionId(sid)
         appContext = appCtx
         httpFactory = OkHttpDataSource.Factory(
             OkHttpClient.Builder()
@@ -691,8 +682,26 @@ object AudioEngine {
     }
 
     fun setMixWithOthers(enabled: Boolean) = runOnMain {
+        mixWithOthers = enabled
         val currentPlayer = player ?: return@runOnMain
-        currentPlayer.setAudioAttributes(currentPlayer.audioAttributes, !enabled)
+        currentPlayer.setAudioAttributes(currentPlayer.audioAttributes, !enabled && !castActive)
+    }
+
+    /** 投放：在主线程拿 ExoPlayer 做输出切换与播放意图监听；播放器还没建时传 null */
+    internal fun withPlayer(block: (ExoPlayer?) -> Unit) = runOnMain { block(player) }
+
+    /** 原生侧替用户暂停（投放音箱失联等），按远程暂停上报，JS 的播放意图跟着同步 */
+    internal fun pauseFromNative() = runOnMain {
+        player?.pause()
+        listener?.onRemote(MusicFreeForwardingPlayer.CMD_PAUSE)
+    }
+
+    /** 投放时让出音频焦点、拔耳机不暂停（来电、别的 App 出声不该让音箱停）；结束后按混音设置还原 */
+    internal fun setCastActive(active: Boolean) = runOnMain {
+        castActive = active
+        val p = player ?: return@runOnMain
+        p.setAudioAttributes(p.audioAttributes, !active && !mixWithOthers)
+        p.setHandleAudioBecomingNoisy(!active)
     }
 
     fun reset() = runOnMain {
@@ -708,6 +717,7 @@ object AudioEngine {
         SessionLyric.refresh()
         MediaLibraryTree.cancelPendingPlayRequests()
         PlaybackWidgets.onQueueCleared()
+        `fun`.upup.musicfree.cast.CastController.end() // 清空队列即结束投放，静默回本机
     }
 
     /** JS resolver 回填；source=null 或 requestId 对不上(stale/已取消)则该次解析失败；首个结果胜出。 */
@@ -756,8 +766,6 @@ object AudioEngine {
         session = null
         player?.release()
         player = null
-        equalizer?.release()
-        equalizer = null
         simpleCache?.release()
         simpleCache = null
         releaseRemoteSkipWakeLock()
@@ -822,138 +830,27 @@ object AudioEngine {
     }
 
     /**
-     * 移除某 cacheKey 的缓存（progressive-only）。先 runOnMain 串在 configureCache 之后，再后台线程删(best-effort)；无论如何 cb 必回。
+     * 移除某 cacheKey 的缓存（progressive-only）：该 cacheKey 下各链接的桶（见 byteCacheKey），连同旧版只按 cacheKey 存的桶。
+     * 先 runOnMain 串在 configureCache 之后，再后台线程删(best-effort)；无论如何 cb 必回。
      * 注意：HLS/DASH 不落盘缓存（见 upstreamFor），无需清理。
      */
     fun removeCache(cacheKey: String, cb: () -> Unit) = runOnMain {
         cacheExecutor.execute {
             try {
-                simpleCache?.removeResource(cacheKey)
+                simpleCache?.let { c ->
+                    val prefix = cacheKey + BYTE_CACHE_KEY_SEPARATOR
+                    HashSet(c.keys).filter { it == cacheKey || it.startsWith(prefix) }.forEach { k ->
+                        try {
+                            c.removeResource(k)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
             } catch (_: Exception) {
             } finally {
                 cb()
             }
         }
-    }
-
-    /** 均衡器频段快照(对应 JS EqBand)：centerFreq 已转 Hz，增益单位 millibel。 */
-    data class EqBand(
-        val index: Int,
-        val centerFreq: Int,
-        val gain: Int,
-        val minGain: Int,
-        val maxGain: Int,
-    )
-
-    /** 惰性建均衡器(绑固定 session)；构造真失败才 sticky 记 eqUnavailable降级。 */
-    private fun ensureEqualizer(): Equalizer? {
-        equalizer?.let { return it }
-        if (eqUnavailable) return null
-        // UNSET = 尚未 init 或 generateAudioSessionId 失败(无 session)：暂不可用但不 sticky，
-        // 免得「init 前误调一次 eq」把之后 init 成功也永久降级掉
-        if (audioSessionId == AudioManager.ERROR || audioSessionId == C.AUDIO_SESSION_ID_UNSET) {
-            return null
-        }
-        var eq: Equalizer? = null
-        return try {
-            eq = Equalizer(0, audioSessionId)
-            eq.enabled = eqEnabled
-            equalizer = eq
-            eq
-        } catch (e: Exception) {
-            try {
-                eq?.release() // 构造成功但后续设置抛异常：释放已建 effect 免泄漏
-            } catch (_: Exception) {
-            }
-            eqUnavailable = true // 本机无均衡器(UnsupportedOperationException 等) → sticky 降级
-            null
-        }
-    }
-
-    /** 读所有频段；不支持返空(JS 据此隐藏 EQ 入口)。 */
-    fun eqGetBands(cb: (List<EqBand>) -> Unit) = runOnMain {
-        val eq = ensureEqualizer()
-        if (eq == null) {
-            cb(emptyList())
-            return@runOnMain
-        }
-        val bands = try {
-            val range = eq.bandLevelRange // short[2] {min,max} mB
-            val min = range[0].toInt()
-            val max = range[1].toInt()
-            (0 until eq.numberOfBands.toInt()).map { i ->
-                val b = i.toShort()
-                EqBand(
-                    index = i,
-                    centerFreq = eq.getCenterFreq(b) / 1000, // milliHz → Hz
-                    gain = eq.getBandLevel(b).toInt(),
-                    minGain = min,
-                    maxGain = max,
-                )
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
-        cb(bands)
-    }
-
-    /** 设某频段增益(millibel)；校验 index 合法、按设备范围 clamp 增益(免 toShort 回绕)；回调是否真的写入（不支持 / 越界 / 设备抛错为 false）。 */
-    fun eqSetBandGain(index: Int, millibel: Int, cb: (Boolean) -> Unit) = runOnMain {
-        val eq = ensureEqualizer()
-        var written = false
-        if (eq != null) {
-            try {
-                if (index in 0 until eq.numberOfBands.toInt()) {
-                    val range = eq.bandLevelRange // short[2] {min,max} mB
-                    val clamped = millibel.coerceIn(range[0].toInt(), range[1].toInt())
-                    eq.setBandLevel(index.toShort(), clamped.toShort())
-                    written = true
-                }
-            } catch (_: Exception) {
-            }
-        }
-        cb(written)
-    }
-
-    /** 开关均衡器；记 eqEnabled 供(重)建时套用；不支持静默 no-op。 */
-    fun eqSetEnabled(enabled: Boolean, cb: () -> Unit) = runOnMain {
-        eqEnabled = enabled
-        try {
-            ensureEqualizer()?.enabled = enabled
-        } catch (_: Exception) {
-        }
-        cb()
-    }
-
-    /** 内置预设名列表；不支持返空。 */
-    fun eqGetPresets(cb: (List<String>) -> Unit) = runOnMain {
-        val eq = ensureEqualizer()
-        if (eq == null) {
-            cb(emptyList())
-            return@runOnMain
-        }
-        val presets = try {
-            (0 until eq.numberOfPresets.toInt()).map { eq.getPresetName(it.toShort()) }
-        } catch (e: Exception) {
-            emptyList()
-        }
-        cb(presets)
-    }
-
-    /** 套用预设(按名字找序号)；名字不存在或不支持静默 no-op。 */
-    fun eqUsePreset(name: String, cb: () -> Unit) = runOnMain {
-        val eq = ensureEqualizer()
-        if (eq == null) {
-            cb()
-            return@runOnMain
-        }
-        try {
-            val idx = (0 until eq.numberOfPresets.toInt())
-                .firstOrNull { eq.getPresetName(it.toShort()) == name }
-            if (idx != null) eq.usePreset(idx.toShort())
-        } catch (_: Exception) {
-        }
-        cb()
     }
 
     private val playerListener = object : Player.Listener {
@@ -1217,10 +1114,10 @@ object AudioEngine {
         // 类型不靠 URI 推断（占位 URI 无扩展名），按 streamType 显式选工厂，都包同一 resolving
         return when (item.streamType) {
             null, "progressive" ->
-                // progressive 单文件：整首归一个稳定 cacheKey（不按易变 resolved URL），作 customCacheKey 喂 SimpleCache
+                // progressive 单文件：字节缓存键在 resolver 里按 cacheKey + 解析出的链接摘要定（见 byteCacheKey）
                 ProgressiveMediaSource.Factory(resolving)
                     .setLoadErrorHandlingPolicy(loadErrorPolicy)
-                    .createMediaSource(placeholder.setCustomCacheKey(item.cacheKey).build())
+                    .createMediaSource(placeholder.build())
             "hls" ->
                 // HLS：占位 URI 解析一次拿到真实 .m3u8（resolver 用其 getUri 的已解析地址作分片相对基址）；
                 // 不落盘缓存，分片经 resolver 放行只做同 host header 隔离
@@ -1268,10 +1165,27 @@ object AudioEngine {
             dataSpec.buildUpon()
                 .setUri(resolvedUri)
                 .setHttpRequestHeaders(mergeHeaders(resolved.headers, dataSpec.httpRequestHeaders))
-                // 不精确的资源绕过字节缓存：按 cacheKey 会把不同文件拼进同一桶，按 URL 又会被同 URL 不同鉴权串用
-                .apply { if (!resolved.cacheByKey) setCustomData(RoutingDataSource.BYPASS_CACHE) }
+                // 精确的资源按 cacheKey + 链接分桶；不精确的（音质回退 / 相似歌）绕过字节缓存
+                .apply {
+                    if (resolved.cacheByKey) {
+                        setKey(byteCacheKey(cacheKey, resolved.url))
+                    } else {
+                        setCustomData(RoutingDataSource.BYPASS_CACHE)
+                    }
+                }
                 .build()
         }
+    }
+
+    /**
+     * 字节缓存键 = cacheKey + 解析出的链接的摘要。只按 cacheKey 分桶时，插件更换播放链接
+     * 也会读到旧文件的字节：整首缓存过就一直播旧的，只缓存了一段就把新旧两个文件拼在一起。带上链接后换链接即换桶，
+     * 旧桶交给 LRU 淘汰；同一链接在插件声明的有效期内重复播放仍命中缓存。带 cacheKey 防不同歌共用同一链接时串桶；
+     * 链接只存 SHA-256，免得带签名的完整链接写进缓存索引库
+     */
+    private fun byteCacheKey(cacheKey: String, url: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(url.toByteArray(Charsets.UTF_8))
+        return cacheKey + BYTE_CACHE_KEY_SEPARATOR + digest.joinToString("") { "%02x".format(it) }
     }
 
     /** item headers 作 base，dataSpec 自带 headers 覆盖（一般为空）。 */
@@ -1419,6 +1333,8 @@ object AudioEngine {
     /** 播放字节缓存目录（cacheDir 下）；改名即让旧缓存整体失效，旧名记进 LEGACY_AUDIO_CACHE_DIR 以便清理 */
     private const val AUDIO_CACHE_DIR = "audio-v2"
     private const val LEGACY_AUDIO_CACHE_DIR = "audio"
+    /** 字节缓存键里 cacheKey 与链接摘要之间的分隔符；cacheKey 是 JSON 编码、不含裸换行，按「cacheKey + 分隔符」前缀可找回同一首的所有桶 */
+    private const val BYTE_CACHE_KEY_SEPARATOR = "\n"
     private const val REMOTE_SKIP_WAKE_LOCK_TIMEOUT_MS = 10_000L
     private val NATIVE_PAUSE_REASONS = setOf(
         Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,

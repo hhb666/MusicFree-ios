@@ -20,15 +20,9 @@ interface LabeledIconButtonProps {
     onPress: () => void;
     /** 图标与标签着色；缺省中性 */
     tone?: LabeledIconTone;
-    /** 单独指定标签着色；缺省跟随 tone（如收藏态只想高亮图标、标签保持中性） */
-    labelTone?: LabeledIconTone;
     disabled?: boolean;
     /** 执行中：内容留位隐形、居中 spinner（宽度零跳动） */
     busy?: boolean;
-    /** 给出即为 toggle 语义（读屏报选中态） */
-    selected?: boolean;
-    /** 覆盖读屏名（如收藏态下报「取消收藏」） */
-    accessibilityLabel?: string;
 }
 
 /**
@@ -40,11 +34,8 @@ export function LabeledIconButton({
     label,
     onPress,
     tone = 'text',
-    labelTone,
     disabled = false,
     busy = false,
-    selected,
-    accessibilityLabel,
 }: LabeledIconButtonProps) {
     const colors = useColors();
     const { overlayStyle, onPressIn, onPressOut } = usePressFade();
@@ -54,11 +45,9 @@ export function LabeledIconButton({
             onPressIn={disabled ? undefined : onPressIn}
             onPressOut={disabled ? undefined : onPressOut}
             disabled={disabled}
-            accessibilityRole={
-                selected === undefined ? 'button' : 'togglebutton'
-            }
-            accessibilityLabel={accessibilityLabel ?? label}
-            accessibilityState={{ disabled, busy, selected }}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled, busy }}
             style={[
                 styles.button,
                 // 忙碌不降透明度：由 spinner 表达，避免与禁用态混淆
@@ -81,7 +70,14 @@ export function LabeledIconButton({
             ) : null}
             <View style={busy ? styles.hiddenContent : styles.content}>
                 <Icon name={icon} size="lg" color={tone} />
-                <Text size="xs" numberOfLines={1} color={labelTone ?? tone}>
+                {/* 标签最多两行、按词换行（长词加连字符），窄屏下的长英文不截断 */}
+                <Text
+                    size="xs"
+                    numberOfLines={2}
+                    color={tone}
+                    android_hyphenationFrequency="normal"
+                    style={styles.label}
+                >
                     {label}
                 </Text>
             </View>
@@ -94,15 +90,21 @@ const styles = StyleSheet.create({
         flex: 1,
         minHeight: layout.hitTarget,
         alignItems: 'center',
-        justifyContent: 'center',
+        // 顶对齐：同排有标签换成两行时整排变高，各格图标仍在同一水平线
+        justifyContent: 'flex-start',
         gap: space.xs,
         paddingVertical: space.md,
+        // 相邻两格的标签之间至少留出两倍此距，不会连成一串
+        paddingHorizontal: space.xs,
         borderRadius: radius.md,
         overflow: 'hidden',
     },
     content: {
         alignItems: 'center',
         gap: space.xs,
+    },
+    label: {
+        textAlign: 'center',
     },
     // 忙碌时内容留位但隐形，spinner 绝对居中叠上，宽度零跳动
     hiddenContent: {

@@ -15,6 +15,8 @@ interface PanelRowProps {
     /** 右侧 secondary 值（设置项当前值）；不传则为纯动作行 */
     value?: string;
     icon?: IconName;
+    /** 行尾的提示图标（如信息行的「复制」），纯装饰；读屏靠 accessibilityHint 说明 */
+    trailingIcon?: IconName;
     /** 读屏提示：标签说不清「按下会怎样」时补充（如信息行按下是复制） */
     accessibilityHint?: string;
     /** 列表含图标行时为无图标项保留同宽槽，保持文案左缘对齐 */
@@ -36,6 +38,7 @@ export function PanelRow({
     onPress,
     value,
     icon,
+    trailingIcon,
     accessibilityHint,
     reserveIconSpace = false,
     selected = false,
@@ -101,11 +104,18 @@ export function PanelRow({
                 <Text
                     size="sm"
                     color={disabled ? 'textDisabled' : 'textSecondary'}
-                    numberOfLines={1}
+                    numberOfLines={3}
                     style={styles.value}
                 >
                     {value}
                 </Text>
+            ) : null}
+            {trailingIcon ? (
+                <Icon
+                    name={trailingIcon}
+                    size="sm"
+                    color={disabled ? 'textDisabled' : 'textSecondary'}
+                />
             ) : null}
             {selected ? (
                 <Icon name="check" size="md" color={selectedColor} />
@@ -130,8 +140,10 @@ const styles = StyleSheet.create({
     label: {
         flex: 1,
     },
+    // 值最多占行宽 40%、超出换行：长值（如英文「插件不支持评论」）不再把标签挤没
     value: {
         flexShrink: 1,
+        maxWidth: '40%',
         textAlign: 'right',
     },
 });
