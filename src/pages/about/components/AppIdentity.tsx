@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Image } from '@/components/ui/Image';
 import { Text } from '@/components/ui/Text';
+import { isAppUpdateSupported } from '@/core/appUpdate';
 import { layout, opacity, radius, space } from '@/design';
 import { useOrientation } from '@/hooks/useOrientation';
 import { useT } from '@/i18n';
@@ -76,12 +77,14 @@ export function AppIdentity() {
                     <Icon name="copy" size="sm" color="textDisabled" />
                 </Pressable>
             </View>
-            {/* 全页唯一的主动作：显式按钮，不再是旧版藏在头像上的隐藏手势 */}
+            {/* 全页唯一的主动作：显式按钮，不再是旧版藏在头像上的隐藏手势；iOS 不接收上游 Android 更新，隐藏入口 */}
             {/* 文案恒定：Button 在 loading 时把内容整块隐去、只留 Spinner，
                 换成「检查中」既看不见又会让按钮宽度跳一下；忙碌状态由 accessibilityState 播报 */}
-            <Button variant="soft" loading={checking} onPress={checkUpdate}>
-                {t('about.update.check')}
-            </Button>
+            {isAppUpdateSupported ? (
+                <Button variant="soft" loading={checking} onPress={checkUpdate}>
+                    {t('about.update.check')}
+                </Button>
+            ) : null}
         </View>
     );
 }

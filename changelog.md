@@ -17,6 +17,11 @@
 
 - iOS 内部数据与「文件」App 共享目录分开存放。
 - iOS 支持播放 HTTP 音源。
+- 关闭 iOS 应用内上游更新检查与弹窗提醒。
+
+### 修复
+
+- 修复 iOS 播放完当前歌曲后无法自动连播下一首的问题。
 
 ### 开发者
 
@@ -34,6 +39,11 @@
 
 - Internal app data on iOS is stored separately from the folder shared in Files.
 - iOS can play HTTP audio streams.
+- Disabled upstream update checks and prompts on iOS.
+
+### Fixed
+
+- Playback failed to auto-advance to the next track on iOS.
 
 ### Developers
 

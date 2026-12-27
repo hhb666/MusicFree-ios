@@ -2,7 +2,11 @@ import { useEffect } from 'react';
 import { Linking } from 'react-native';
 
 import { showToast } from '@/components/overlay';
-import { appUpdate, type AppRelease } from '@/core/appUpdate';
+import {
+    appUpdate,
+    isAppUpdateSupported,
+    type AppRelease,
+} from '@/core/appUpdate';
 import { t } from '@/i18n';
 import { useEffectLinkImport } from '@/widgets/hooks/useEffectLinkImport';
 import { showActionSheetPanel } from '@/widgets/overlays/ActionSheetPanel';
@@ -46,6 +50,9 @@ export function DeferredInit() {
     // 音效包深链：下载 / 解析结果到了就弹提示或确认（从任何页面都能弹）
     useEffectLinkImport();
     useEffect(() => {
+        if (!isAppUpdateSupported) {
+            return;
+        }
         appUpdate
             .checkIfDue()
             .then(result => {

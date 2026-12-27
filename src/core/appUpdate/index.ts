@@ -12,7 +12,7 @@
 import axios from 'axios';
 import { compareVersions, validateStrict } from 'compare-versions';
 
-import { appVersion } from '@/infra/device';
+import { appVersion, os } from '@/infra/device';
 import { getObject, getOrCreateMMKV, setObject } from '@/infra/storage';
 import { httpHostOf } from '@/utils/url';
 
@@ -166,11 +166,17 @@ function parseRelease(data: unknown): AppRelease | null {
     };
 }
 
+/** 上游更新清单仅面向 Android 发行包，iOS 关闭应用更新检查与提醒 */
+export const isAppUpdateSupported = os !== 'ios';
+
 export class AppUpdate implements IAppUpdate {
     readonly #store = getOrCreateMMKV(APP_PERSIST_STATUS_STORE_ID);
     #checkInFlight: Promise<UpdateCheckResult> | undefined;
 
     check(): Promise<UpdateCheckResult> {
+        if (!isAppUpdateSupported) {
+            return Promise.resolve({ kind: 'upToDate' });
+        }
         if (!this.#checkInFlight) {
             try {
                 setObject(this.#store, LAST_CHECK_AT_KEY, Date.now());
@@ -190,6 +196,9 @@ export class AppUpdate implements IAppUpdate {
     }
 
     checkIfDue(): Promise<UpdateCheckResult | undefined> {
+        if (!isAppUpdateSupported) {
+            return Promise.resolve(undefined);
+        }
         let lastCheckAt: unknown;
         try {
             lastCheckAt = getObject<unknown>(this.#store, LAST_CHECK_AT_KEY);
